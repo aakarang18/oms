@@ -99,6 +99,37 @@ def get_transporter_profile():
         conn.close()
 
 
+@bp.put("/api/transporter/profile")
+@transporter_required
+def update_transporter_profile():
+    d = request.get_json(silent=True) or {}
+    tid = g.user["entity_id"]
+    allowed = {
+        "contact_name", "contact_designation", "contact_mobile", "contact_email",
+        "bank_account_holder", "bank_account_number", "bank_ifsc",
+        "bank_name", "bank_account_type",
+        "reg_addr_line1", "reg_addr_line2", "reg_addr_city",
+        "reg_addr_state", "reg_addr_pin",
+    }
+    updates = {k: v for k, v in d.items() if k in allowed and v is not None}
+    if not updates:
+        return jsonify({"error": "No updatable fields provided"}), 400
+
+    updates["updated_at"] = datetime.utcnow().isoformat()
+    set_clause = ", ".join(f"{k}=?" for k in updates)
+    params = list(updates.values()) + [tid]
+
+    conn = get_db()
+    try:
+        conn.execute(f"UPDATE transporters SET {set_clause} WHERE id=?", params)
+        conn.commit()
+    finally:
+        conn.close()
+
+    audit(g.user["id"], "transporter", tid, "Updated profile")
+    return jsonify({"message": "Profile updated"})
+
+
 # ── Step 1 — Company Info ─────────────────────────────────────────────────────
 
 @bp.post("/api/transporter/step/1")

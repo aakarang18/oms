@@ -50,6 +50,9 @@
       <button class="nav-item" data-section="section-banking" data-label="Banking Details">
         <span class="nav-icon">🏦</span> Banking Details
       </button>
+      <button class="nav-item" data-section="section-settings" data-label="Account Settings">
+        <span class="nav-icon">⚙️</span> Account Settings
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -236,6 +239,14 @@
       <div id="section-banking" class="portal-section" style="display:none">
         <div class="page-header"><h1>Banking Details</h1></div>
         <div id="banking-content">
+          <div class="empty-state"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+      <!-- ── ACCOUNT SETTINGS ── -->
+      <div id="section-settings" class="portal-section" style="display:none">
+        <div class="page-header"><h1>Account Settings</h1></div>
+        <div id="settings-content">
           <div class="empty-state"><div class="spinner"></div></div>
         </div>
       </div>

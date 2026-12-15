@@ -245,11 +245,52 @@
           </div>
           <div class="form-group">
             <label for="pw-login-password">Password <span class="required">*</span></label>
-            <input type="password" id="pw-login-password" placeholder="Your password">
+            <input type="password" id="pw-login-password" placeholder="Your password"
+                   onkeydown="if(event.key==='Enter')loginWithPassword()">
           </div>
           <button class="btn btn-dark btn-lg" style="width:100%" onclick="loginWithPassword()">
             Sign In
           </button>
+          <div style="text-align:center;margin-top:14px;font-size:.8375rem;">
+            <a href="#" onclick="showForgotPassword()" style="color:var(--brand-mid);">Forgot password?</a>
+          </div>
+        </div>
+
+        <!-- Forgot password panel -->
+        <div id="login-method-forgot" class="login-method-panel">
+          <div id="forgot-step-1">
+            <p style="font-size:.875rem;color:var(--gray-600);margin-bottom:16px;">
+              Enter your registered email or mobile number. We'll send an OTP to your email.
+            </p>
+            <div class="form-group">
+              <label for="forgot-identity">Email or Mobile <span class="required">*</span></label>
+              <input type="text" id="forgot-identity" placeholder="email@company.com or 9999999999"
+                     onkeydown="if(event.key==='Enter')sendForgotOtp()">
+            </div>
+            <button class="btn btn-dark btn-lg" style="width:100%" onclick="sendForgotOtp()">Send OTP</button>
+            <div style="text-align:center;margin-top:14px;font-size:.8375rem;">
+              <a href="#" onclick="switchLoginMethod('password',document.querySelectorAll('.login-method-tab')[1])" style="color:var(--gray-500);">← Back to login</a>
+            </div>
+          </div>
+          <div id="forgot-step-2" style="display:none">
+            <div class="alert alert-info" style="font-size:.8375rem;">OTP sent to your registered email.</div>
+            <div class="form-group">
+              <label for="forgot-otp">OTP <span class="required">*</span></label>
+              <input type="text" id="forgot-otp" placeholder="6-digit OTP" maxlength="6" inputmode="numeric">
+            </div>
+            <div class="form-group">
+              <label for="forgot-new-pw">New Password <span class="required">*</span></label>
+              <input type="password" id="forgot-new-pw" placeholder="At least 6 characters">
+            </div>
+            <div class="form-group">
+              <label for="forgot-confirm-pw">Confirm Password <span class="required">*</span></label>
+              <input type="password" id="forgot-confirm-pw" placeholder="Re-enter new password">
+            </div>
+            <button class="btn btn-dark btn-lg" style="width:100%" onclick="submitForgotReset()">Reset Password</button>
+          </div>
+          <div id="forgot-dev-otp" style="display:none;margin-top:12px" class="alert alert-warning">
+            <strong>DEV — OTP:</strong> <span id="forgot-dev-otp-val"></span>
+          </div>
         </div>
       </div>
 
@@ -342,8 +383,54 @@ function switchLoginTab(tab, btn) {
 function switchLoginMethod(method, btn) {
   document.querySelectorAll('.login-method-tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.login-method-panel').forEach(p => p.classList.remove('active'));
-  btn.classList.add('active');
+  if (btn) btn.classList.add('active');
   document.getElementById('login-method-' + method).classList.add('active');
+}
+
+function showForgotPassword() {
+  document.querySelectorAll('.login-method-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.login-method-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('login-method-forgot').classList.add('active');
+  document.getElementById('forgot-identity').focus();
+}
+
+let _forgotUserId = null;
+
+async function sendForgotOtp() {
+  const identity = document.getElementById('forgot-identity').value.trim();
+  if (!identity) { Toast.error('Enter your email or mobile number'); return; }
+  Loading.show();
+  try {
+    const data = await api('POST', '/api/auth/forgot-password', { identity });
+    _forgotUserId = data.user_id;
+    document.getElementById('forgot-step-1').style.display = 'none';
+    document.getElementById('forgot-step-2').style.display = 'block';
+    if (data.dev_otp) {
+      document.getElementById('forgot-dev-otp').style.display = 'block';
+      document.getElementById('forgot-dev-otp-val').textContent = data.dev_otp;
+    }
+    Toast.success('OTP sent to your registered email');
+  } catch(e) {
+    Toast.error(e.message);
+  } finally { Loading.hide(); }
+}
+
+async function submitForgotReset() {
+  const otp  = document.getElementById('forgot-otp').value.trim();
+  const pw   = document.getElementById('forgot-new-pw').value;
+  const cpw  = document.getElementById('forgot-confirm-pw').value;
+  if (!otp || otp.length < 6) { Toast.error('Enter the 6-digit OTP'); return; }
+  if (!pw || pw.length < 6)   { Toast.error('Password must be at least 6 characters'); return; }
+  if (pw !== cpw)              { Toast.error('Passwords do not match'); return; }
+  if (!_forgotUserId)          { Toast.error('Session expired — please start over'); return; }
+  Loading.show();
+  try {
+    await api('POST', '/api/auth/reset-password', { user_id: _forgotUserId, otp, password: pw });
+    Toast.success('Password reset! You can now log in.');
+    setTimeout(() => switchLoginMethod('password', document.querySelectorAll('.login-method-tab')[1]), 1000);
+  } catch(e) {
+    Toast.error(e.message);
+  } finally { Loading.hide(); }
 }
 
 // ── Login flow ────────────────────────────────────────────────────

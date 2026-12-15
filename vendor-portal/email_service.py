@@ -119,3 +119,28 @@ def email_payment_recorded(company_name: str, amount: float,
           Please allow 1-2 business days for the amount to reflect in your account.</p>
     """)
     return subject, html
+
+
+def email_forgot_password_otp(otp: str) -> tuple[str, str]:
+    subject = "Password Reset OTP — Amar Alum Portal"
+    html = _base("Reset Your Password", f"""
+        <p>We received a request to reset your password on the Amar Alum Portal.</p>
+        <p>Use this OTP to set a new password:</p>
+        <div style="font-size:36px;font-weight:bold;letter-spacing:8px;
+                    color:#1e3a5f;margin:24px 0;text-align:center">{otp}</div>
+        <p style="color:#6b7280;font-size:13px">
+          This OTP is valid for <strong>10 minutes</strong>.
+          If you did not request a password reset, please ignore this email.</p>
+    """)
+    return subject, html
+
+
+def email_password_changed() -> tuple[str, str]:
+    subject = "Password Changed — Amar Alum Portal"
+    html = _base("Password Changed", """
+        <p>Your Amar Alum Portal password has been changed successfully.</p>
+        <p style="color:#6b7280;font-size:13px">
+          If you did not make this change, contact us immediately at
+          <a href="mailto:procurement@amaralum.com">procurement@amaralum.com</a>.</p>
+    """)
+    return subject, html

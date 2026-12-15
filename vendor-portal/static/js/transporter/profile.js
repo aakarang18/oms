@@ -10,15 +10,20 @@ async function loadTransporterProfile() {
     const badge = document.getElementById('profile-status-badge');
     if (badge) badge.innerHTML = statusBadge(p.status || 'pending');
 
+    const canEdit = ['approved', 'under_review', 'info_requested'].includes(p.status);
+
     el.innerHTML = `
       <div class="card" style="margin-bottom:1.5rem">
-        <div class="card-header"><h3>Company Information</h3></div>
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center">
+          <h3>Company Information</h3>
+          ${canEdit ? `<button class="btn btn-sm btn-ghost" onclick="openEditTransporterProfileModal(${JSON.stringify(p).replace(/"/g,'&quot;')})">Edit Contact Info</button>` : ''}
+        </div>
         <div class="card-body">
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:1rem">
             ${tProfileField('Company Name',    p.company_name)}
             ${tProfileField('GSTIN',           p.gstin)}
             ${tProfileField('PAN',             p.pan_number)}
-            ${tProfileField('Address',         [p.address_line1, p.address_line2, p.city, p.state, p.pincode].filter(Boolean).join(', '))}
+            ${tProfileField('Address',         [p.reg_addr_line1, p.reg_addr_line2, p.reg_addr_city, p.reg_addr_state, p.reg_addr_pin].filter(Boolean).join(', '))}
             ${tProfileField('Contact Person',  p.contact_name)}
             ${tProfileField('Designation',     p.contact_designation)}
             ${tProfileField('Mobile',          p.contact_mobile)}
@@ -157,7 +162,7 @@ async function saveTransporterBanking() {
     bank_name:           document.getElementById('tb-bank').value.trim(),
   };
   try {
-    await api('POST', '/api/transporter/step/3', body);
+    await api('PUT', '/api/transporter/profile', body);
     Toast.success('Banking details saved.');
     closeModal('modal-transporter-banking');
     loadTransporterBanking();
@@ -169,4 +174,138 @@ async function saveTransporterBanking() {
 function tMaskAccNo(n) {
   if (!n) return '—';
   return n.length > 4 ? '•'.repeat(n.length - 4) + n.slice(-4) : n;
+}
+
+// ── Edit Contact Info ──────────────────────────────────────────────────────────
+
+function openEditTransporterProfileModal(p) {
+  const existing = document.getElementById('modal-edit-t-profile');
+  if (existing) existing.remove();
+
+  const m = document.createElement('div');
+  m.className = 'modal-overlay';
+  m.id = 'modal-edit-t-profile';
+  m.innerHTML = `
+    <div class="modal" style="max-width:520px">
+      <div class="modal-header">
+        <h3>Edit Contact Info</h3>
+        <button class="modal-close" onclick="closeModal('modal-edit-t-profile')">&#x2715;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+          <div class="form-group" style="grid-column:1/-1">
+            <label>Contact Person Name</label>
+            <input type="text" id="etp-cname" value="${escHtml(p.contact_name || '')}">
+          </div>
+          <div class="form-group">
+            <label>Designation</label>
+            <input type="text" id="etp-cdesig" value="${escHtml(p.contact_designation || '')}">
+          </div>
+          <div class="form-group">
+            <label>Mobile</label>
+            <input type="tel" id="etp-cmobile" value="${escHtml(p.contact_mobile || '')}">
+          </div>
+          <div class="form-group" style="grid-column:1/-1">
+            <label>Email</label>
+            <input type="email" id="etp-cemail" value="${escHtml(p.contact_email || '')}">
+          </div>
+        </div>
+        <hr style="margin:1rem 0">
+        <div style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--gray-400);margin-bottom:.75rem">Address</div>
+        <div class="form-group">
+          <label>Address Line 1</label>
+          <input type="text" id="etp-addr1" value="${escHtml(p.reg_addr_line1 || '')}">
+        </div>
+        <div class="form-group">
+          <label>Address Line 2</label>
+          <input type="text" id="etp-addr2" value="${escHtml(p.reg_addr_line2 || '')}">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem">
+          <div class="form-group">
+            <label>City</label>
+            <input type="text" id="etp-city" value="${escHtml(p.reg_addr_city || '')}">
+          </div>
+          <div class="form-group">
+            <label>State</label>
+            <input type="text" id="etp-state" value="${escHtml(p.reg_addr_state || '')}">
+          </div>
+          <div class="form-group">
+            <label>PIN</label>
+            <input type="text" id="etp-pin" value="${escHtml(p.reg_addr_pin || '')}" maxlength="6" inputmode="numeric">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal('modal-edit-t-profile')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveTransporterProfile()">Save Changes</button>
+      </div>
+    </div>`;
+  document.body.appendChild(m);
+  openModal('modal-edit-t-profile');
+}
+
+async function saveTransporterProfile() {
+  const body = {
+    contact_name:        document.getElementById('etp-cname').value.trim(),
+    contact_designation: document.getElementById('etp-cdesig').value.trim(),
+    contact_mobile:      document.getElementById('etp-cmobile').value.trim(),
+    contact_email:       document.getElementById('etp-cemail').value.trim(),
+    reg_addr_line1:      document.getElementById('etp-addr1').value.trim(),
+    reg_addr_line2:      document.getElementById('etp-addr2').value.trim(),
+    reg_addr_city:       document.getElementById('etp-city').value.trim(),
+    reg_addr_state:      document.getElementById('etp-state').value.trim(),
+    reg_addr_pin:        document.getElementById('etp-pin').value.trim(),
+  };
+  try {
+    await api('PUT', '/api/transporter/profile', body);
+    Toast.success('Profile updated.');
+    closeModal('modal-edit-t-profile');
+    loadTransporterProfile();
+  } catch (e) {
+    Toast.error(e.data?.message || 'Failed to save.');
+  }
+}
+
+// ── Account Settings ───────────────────────────────────────────────────────────
+
+function loadTransporterSettings() {
+  const el = document.getElementById('settings-content');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="card" style="max-width:480px">
+      <div class="card-header"><h3>Change Password</h3></div>
+      <div class="card-body">
+        <div class="form-group">
+          <label>Current Password</label>
+          <input type="password" id="ts-cur-pw" autocomplete="current-password" placeholder="Enter current password">
+        </div>
+        <div class="form-group">
+          <label>New Password</label>
+          <input type="password" id="ts-new-pw" autocomplete="new-password" placeholder="At least 8 characters">
+        </div>
+        <div class="form-group">
+          <label>Confirm New Password</label>
+          <input type="password" id="ts-conf-pw" autocomplete="new-password" placeholder="Repeat new password">
+        </div>
+        <button class="btn btn-primary" onclick="changeTransporterPassword()">Update Password</button>
+      </div>
+    </div>`;
+}
+
+async function changeTransporterPassword() {
+  const cur  = document.getElementById('ts-cur-pw').value;
+  const nw   = document.getElementById('ts-new-pw').value;
+  const conf = document.getElementById('ts-conf-pw').value;
+  if (!cur || !nw) return Toast.error('Please fill in all fields.');
+  if (nw !== conf) return Toast.error('New passwords do not match.');
+  if (nw.length < 8) return Toast.error('Password must be at least 8 characters.');
+  try {
+    await api('POST', '/api/auth/change-password', { current_password: cur, new_password: nw });
+    Toast.success('Password updated successfully.');
+    document.getElementById('ts-cur-pw').value = '';
+    document.getElementById('ts-new-pw').value = '';
+    document.getElementById('ts-conf-pw').value = '';
+  } catch (e) {
+    Toast.error(e.data?.message || 'Failed to update password.');
+  }
 }

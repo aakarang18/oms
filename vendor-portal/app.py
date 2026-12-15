@@ -19,8 +19,10 @@ from auth import (
     transporter_required, roles_required, audit, new_id, ROLE_PORTAL,
     hash_password, verify_password
 )
-from email_service import init_mail, send_email, email_otp
-from sms_service import send_otp as send_otp_sms
+from email_service import (init_mail, send_email, email_otp,
+                           email_registration_approved, email_registration_rejected,
+                           email_forgot_password_otp, email_password_changed)
+from sms_service import send_sms  # stubbed — no SMS sent
 from routes.vendor_reg import bp as vendor_reg_bp
 from routes.transporter_reg import bp as transporter_reg_bp
 from routes.admin_reg import bp as admin_reg_bp
@@ -98,14 +100,14 @@ def api_request_otp():
 
     otp = create_otp(user["id"], "login")
 
-    # Deliver OTP
-    sent_sms = send_otp_sms(mobile, otp)
     if user["email"]:
         subj, html = email_otp(otp)
         send_email(user["email"], subj, html)
+    else:
+        return jsonify({"error": "No email address on file. Please contact support to set a password."}), 400
 
     return jsonify({
-        "message": "OTP sent",
+        "message": "OTP sent to your registered email",
         "dev_otp": otp if os.environ.get("FLASK_ENV") == "development" else None
     })
 
@@ -223,6 +225,107 @@ def api_logout():
     return resp
 
 
+@app.post("/api/auth/forgot-password")
+def api_forgot_password():
+    data = request.get_json(silent=True) or {}
+    identity = (data.get("identity") or data.get("email") or data.get("mobile") or "").strip()
+    if not identity:
+        return jsonify({"error": "Email or mobile number required"}), 400
+
+    conn = get_db()
+    try:
+        if "@" in identity:
+            user = conn.execute("SELECT * FROM users WHERE email=?", (identity,)).fetchone()
+        else:
+            user = conn.execute("SELECT * FROM users WHERE mobile=?", (identity,)).fetchone()
+    finally:
+        conn.close()
+
+    # Always return 200 so we don't reveal whether an account exists
+    if not user or not user["is_active"] or not user["email"]:
+        return jsonify({"message": "If that account exists, an OTP has been sent to the registered email"}), 200
+
+    otp = create_otp(user["id"], "password_reset")
+    subj, html = email_forgot_password_otp(otp)
+    send_email(user["email"], subj, html)
+
+    return jsonify({
+        "message": "OTP sent to your registered email",
+        "user_id": user["id"],
+        "dev_otp": otp if os.environ.get("FLASK_ENV") == "development" else None
+    }), 200
+
+
+@app.post("/api/auth/reset-password")
+def api_reset_password():
+    data = request.get_json(silent=True) or {}
+    user_id     = (data.get("user_id") or "").strip()
+    otp         = (data.get("otp") or "").strip()
+    new_password = (data.get("password") or "")
+
+    if not user_id or not otp or not new_password:
+        return jsonify({"error": "user_id, otp, and password are required"}), 400
+    if len(new_password) < 6:
+        return jsonify({"error": "Password must be at least 6 characters"}), 400
+
+    ok, err = validate_otp(user_id, otp, "password_reset")
+    if not ok:
+        return jsonify({"error": err}), 401
+
+    now = datetime.utcnow().isoformat()
+    conn = get_db()
+    try:
+        user = conn.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()
+        conn.execute(
+            "UPDATE users SET password_hash=?, updated_at=? WHERE id=?",
+            (hash_password(new_password), now, user_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    if user and user["email"]:
+        subj, html = email_password_changed()
+        send_email(user["email"], subj, html)
+
+    return jsonify({"message": "Password reset successfully. You can now log in."})
+
+
+@app.post("/api/auth/change-password")
+@login_required
+def api_change_password():
+    data = request.get_json(silent=True) or {}
+    current_pw  = (data.get("current_password") or "")
+    new_pw      = (data.get("new_password") or "")
+
+    if not current_pw or not new_pw:
+        return jsonify({"error": "current_password and new_password are required"}), 400
+    if len(new_pw) < 6:
+        return jsonify({"error": "New password must be at least 6 characters"}), 400
+
+    conn = get_db()
+    try:
+        user = conn.execute("SELECT * FROM users WHERE id=?", (g.user["id"],)).fetchone()
+        if not user["password_hash"] or not verify_password(current_pw, user["password_hash"]):
+            return jsonify({"error": "Current password is incorrect"}), 401
+
+        now = datetime.utcnow().isoformat()
+        conn.execute(
+            "UPDATE users SET password_hash=?, updated_at=? WHERE id=?",
+            (hash_password(new_pw), now, g.user["id"])
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    if g.user.get("email"):
+        subj, html = email_password_changed()
+        send_email(g.user["email"], subj, html)
+
+    audit(g.user["id"], "user", g.user["id"], "Changed password")
+    return jsonify({"message": "Password changed successfully"})
+
+
 @app.get("/api/auth/me")
 @login_required
 def api_me():
@@ -331,13 +434,12 @@ def api_vendor_register_init():
         conn.commit()
 
         otp = create_otp(user_id, "registration")
-        send_otp_sms(mobile, otp)
         if email:
             subj, html = email_otp(otp)
             send_email(email, subj, html)
 
         return jsonify({
-            "message": "OTP sent for verification",
+            "message": "OTP sent to your email for verification",
             "user_id": user_id,
             "vendor_id": vendor_id,
             "dev_otp": otp if os.environ.get("FLASK_ENV") == "development" else None
@@ -416,13 +518,12 @@ def api_transporter_register_init():
         conn.commit()
 
         otp = create_otp(user_id, "registration")
-        send_otp_sms(mobile, otp)
         if email:
             subj, html = email_otp(otp)
             send_email(email, subj, html)
 
         return jsonify({
-            "message": "OTP sent",
+            "message": "OTP sent to your email",
             "user_id": user_id,
             "transporter_id": transporter_id,
             "dev_otp": otp if os.environ.get("FLASK_ENV") == "development" else None

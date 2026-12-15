@@ -88,6 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (sec === 'section-documents')    loadTransporterDocuments();
       else if (sec === 'section-profile')      loadTransporterProfile();
       else if (sec === 'section-banking')      loadTransporterBanking();
+      else if (sec === 'section-settings')     loadTransporterSettings();
     });
   });
 });

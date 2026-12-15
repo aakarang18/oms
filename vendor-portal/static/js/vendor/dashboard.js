@@ -109,6 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (section === 'section-documents')  loadVendorDocuments();
       else if (section === 'section-profile')    loadVendorProfile();
       else if (section === 'section-banking')    loadVendorBanking();
+      else if (section === 'section-settings')   loadVendorSettings();
     });
   });
 });
