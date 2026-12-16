@@ -324,13 +324,13 @@
           <input type="password" id="reg-confirm-password" placeholder="Re-enter password" autocomplete="new-password">
         </div>
         <div class="form-group">
-          <label for="reg-email">Email Address <span style="color:var(--gray-400);font-weight:400;">(optional)</span></label>
+          <label for="reg-email">Email Address <span class="required">*</span></label>
           <input type="email" id="reg-email" placeholder="company@example.com">
         </div>
 
         <div id="reg-step-otp" class="otp-section">
           <div class="form-group">
-            <label for="reg-otp">OTP sent to your mobile <span class="required">*</span></label>
+            <label for="reg-otp">OTP sent to your email <span class="required">*</span></label>
             <input type="text" id="reg-otp" placeholder="6-digit OTP"
                    maxlength="6" inputmode="numeric">
           </div>
@@ -519,6 +519,7 @@ async function startRegistration() {
   const confirm  = document.getElementById('reg-confirm-password').value;
 
   if (!validateMobile(mobile)) { Toast.error('Enter a valid 10-digit mobile number'); return; }
+  if (!email) { Toast.error('Email address is required to receive your OTP'); return; }
   if (password && password.length < 6) { Toast.error('Password must be at least 6 characters'); return; }
   if (password && password !== confirm) { Toast.error('Passwords do not match'); return; }
 
@@ -533,7 +534,7 @@ async function startRegistration() {
       document.getElementById('reg-dev-otp').style.display = 'block';
       document.getElementById('reg-dev-otp-val').textContent = data.dev_otp;
     }
-    Toast.success('OTP sent to your mobile');
+    Toast.success('OTP sent to your email');
   } catch(e) {
     Toast.error(e.message);
   } finally { Loading.hide(); }

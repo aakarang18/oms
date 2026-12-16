@@ -400,6 +400,8 @@ def api_vendor_register_init():
 
     if not mobile or len(mobile) < 10:
         return jsonify({"error": "Valid mobile number required"}), 400
+    if not email:
+        return jsonify({"error": "Email address is required"}), 400
     if password and len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters"}), 400
 
@@ -486,6 +488,8 @@ def api_transporter_register_init():
 
     if not mobile or len(mobile) < 10:
         return jsonify({"error": "Valid mobile number required"}), 400
+    if not email:
+        return jsonify({"error": "Email address is required"}), 400
     if password and len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters"}), 400
 
