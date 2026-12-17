@@ -126,10 +126,10 @@ async function showAdminInvoiceDetail(invId) {
 async function approveInvoice(invId) {
   try {
     await api('POST', `/api/admin/invoices/${invId}/review`, {action: 'approved'});
-    showToast('Invoice approved', 'success');
+    Toast.success('Invoice approved');
     initAdminInvoices();
   } catch(e) {
-    showToast(e.message || 'Failed to approve', 'error');
+    Toast.error(e.message || 'Failed to approve');
   }
 }
 
@@ -159,14 +159,14 @@ function openRejectInvoiceModal(invId) {
 
 async function submitInvoiceReject(invId) {
   const reason = (document.getElementById('inv-reject-reason')?.value || '').trim();
-  if (!reason) { showToast('Reason is required', 'error'); return; }
+  if (!reason) { Toast.error('Reason is required'); return; }
   try {
     await api('POST', `/api/admin/invoices/${invId}/review`, {action: 'rejected', reason});
     document.getElementById('modal-reject-invoice')?.remove();
-    showToast('Invoice rejected', 'success');
+    Toast.success('Invoice rejected');
     initAdminInvoices();
   } catch(e) {
-    showToast(e.message || 'Failed to reject', 'error');
+    Toast.error(e.message || 'Failed to reject');
   }
 }
 
@@ -277,17 +277,17 @@ async function submitPayment() {
     notes:          (document.getElementById('pay-notes')?.value || '').trim(),
   };
 
-  if (!body.invoice_id) { showToast('Select an invoice', 'error'); return; }
-  if (body.payment_amount <= 0) { showToast('Enter a valid amount', 'error'); return; }
-  if (!body.payment_date) { showToast('Payment date is required', 'error'); return; }
-  if (!body.utr_number) { showToast('UTR number is required', 'error'); return; }
+  if (!body.invoice_id) { Toast.error('Select an invoice'); return; }
+  if (body.payment_amount <= 0) { Toast.error('Enter a valid amount'); return; }
+  if (!body.payment_date) { Toast.error('Payment date is required'); return; }
+  if (!body.utr_number) { Toast.error('UTR number is required'); return; }
 
   try {
     await api('POST', '/api/admin/payments', body);
     document.getElementById('modal-record-payment')?.remove();
-    showToast('Payment recorded successfully', 'success');
+    Toast.success('Payment recorded successfully');
     initAdminPayments();
   } catch(e) {
-    showToast(e.message || 'Failed to record payment', 'error');
+    Toast.error(e.message || 'Failed to record payment');
   }
 }
