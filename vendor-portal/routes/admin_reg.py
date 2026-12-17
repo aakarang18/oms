@@ -524,15 +524,20 @@ def list_admin_users():
 @roles_required("super_admin")
 def create_admin_user():
     d = request.get_json(silent=True) or {}
-    mobile = (d.get("mobile") or "").strip()
-    email  = (d.get("email") or "").strip() or None
-    role   = (d.get("role") or "").strip()
+    mobile   = (d.get("mobile") or "").strip()
+    email    = (d.get("email") or "").strip() or None
+    role     = (d.get("role") or "").strip()
+    password = (d.get("password") or "").strip() or None
 
     valid_roles = ("super_admin","procurement_admin","transport_admin","finance_admin")
     if not mobile:
         return jsonify({"error": "Mobile required"}), 400
+    if not email:
+        return jsonify({"error": "Email required"}), 400
     if role not in valid_roles:
         return jsonify({"error": f"Role must be one of: {', '.join(valid_roles)}"}), 400
+    if password and len(password) < 6:
+        return jsonify({"error": "Password must be at least 6 characters"}), 400
 
     conn = get_db()
     try:
@@ -541,13 +546,36 @@ def create_admin_user():
 
         now = datetime.utcnow().isoformat()
         uid = new_id()
+        pw_hash = hash_password(password) if password else None
         conn.execute("""
-            INSERT INTO users(id,mobile,email,role,entity_type,is_active,created_at,updated_at)
-            VALUES(?,?,?,?,'admin',1,?,?)
-        """, (uid, mobile, email, role, now, now))
+            INSERT INTO users(id,mobile,email,password_hash,role,entity_type,is_active,created_at,updated_at)
+            VALUES(?,?,?,?,?,'admin',1,?,?)
+        """, (uid, mobile, email, pw_hash, role, now, now))
         conn.commit()
         audit(g.user["id"], "user", uid, f"Created admin user with role {role}")
         return jsonify({"message": "Admin user created", "user_id": uid}), 201
+    finally:
+        conn.close()
+
+
+@bp.patch("/api/admin/users/<uid>/toggle")
+@roles_required("super_admin")
+def toggle_admin_user(uid):
+    conn = get_db()
+    try:
+        user = conn.execute("SELECT is_active, role FROM users WHERE id=? AND entity_type='admin'", (uid,)).fetchone()
+        if not user:
+            return jsonify({"error": "User not found"}), 404
+        if user["role"] == "super_admin" and user["is_active"]:
+            count = conn.execute("SELECT COUNT(*) FROM users WHERE role='super_admin' AND is_active=1").fetchone()[0]
+            if count <= 1:
+                return jsonify({"error": "Cannot deactivate the last super admin"}), 400
+        new_state = 0 if user["is_active"] else 1
+        now = datetime.utcnow().isoformat()
+        conn.execute("UPDATE users SET is_active=?, updated_at=? WHERE id=?", (new_state, now, uid))
+        conn.commit()
+        audit(g.user["id"], "user", uid, f"{'Activated' if new_state else 'Deactivated'} admin user")
+        return jsonify({"is_active": bool(new_state)})
     finally:
         conn.close()
 

@@ -421,36 +421,42 @@ function renderAdminUsers(users) {
   const el = document.getElementById('admin-users-body');
   if (!el) return;
   if (!users.length) {
-    el.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--gray-500);">No admin users found</td></tr>';
+    el.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--gray-500);">No admin users found</td></tr>';
     return;
   }
   el.innerHTML = users.map(u => `
     <tr>
-      <td>${escHtml(u.name || '—')}</td>
+      <td>${escHtml(u.email || '—')}</td>
       <td>${escHtml(u.mobile)}</td>
-      <td><span class="badge badge-info">${escHtml(u.role)}</span></td>
+      <td><span class="badge badge-info">${escHtml(u.role.replace(/_/g,' '))}</span></td>
       <td><span class="badge badge-${u.is_active ? 'approved' : 'rejected'}">${u.is_active ? 'Active' : 'Inactive'}</span></td>
+      <td>
+        <button class="btn btn-sm btn-${u.is_active ? 'danger' : 'primary'}"
+                onclick="toggleAdminUser('${escHtml(u.id)}', ${u.is_active})">
+          ${u.is_active ? 'Deactivate' : 'Activate'}
+        </button>
+      </td>
     </tr>`).join('');
 }
 
 function showAddAdminUserModal() {
   const html = `
-    <div class="modal-header"><h3>Add Admin User</h3></div>
+    <div class="modal-header"><h3>Add Admin User</h3><button class="modal-close" onclick="closeModal('add-admin-modal')">&#x2715;</button></div>
     <div class="modal-body">
       <div class="form-group">
-        <label class="form-label required">Full Name</label>
-        <input class="form-control" id="new-admin-name" placeholder="Full name">
+        <label class="form-label">Mobile <span class="required">*</span></label>
+        <input class="form-control" id="new-admin-mobile" placeholder="10-digit mobile" inputmode="numeric" maxlength="10">
       </div>
       <div class="form-group">
-        <label class="form-label required">Mobile</label>
-        <input class="form-control" id="new-admin-mobile" placeholder="10-digit mobile">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Email</label>
+        <label class="form-label">Email <span class="required">*</span></label>
         <input class="form-control" id="new-admin-email" type="email" placeholder="email@company.com">
       </div>
       <div class="form-group">
-        <label class="form-label required">Role</label>
+        <label class="form-label">Password <span class="required">*</span></label>
+        <input class="form-control" id="new-admin-password" type="password" placeholder="Min 6 characters" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Role <span class="required">*</span></label>
         <select class="form-control" id="new-admin-role">
           <option value="procurement_admin">Procurement Admin</option>
           <option value="transport_admin">Transport Admin</option>
@@ -461,7 +467,7 @@ function showAddAdminUserModal() {
       <div id="add-admin-errors"></div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-outline" onclick="closeModal('add-admin-modal')">Cancel</button>
+      <button class="btn btn-ghost" onclick="closeModal('add-admin-modal')">Cancel</button>
       <button class="btn btn-primary" onclick="saveAdminUser()">Create User</button>
     </div>`;
   let modal = document.getElementById('add-admin-modal');
@@ -477,14 +483,26 @@ function showAddAdminUserModal() {
   openModal('add-admin-modal');
 }
 
+async function toggleAdminUser(uid, currentlyActive) {
+  if (currentlyActive && !confirm('Deactivate this admin user? They will no longer be able to log in.')) return;
+  try {
+    const res = await api('PATCH', `/api/admin/users/${uid}/toggle`);
+    Toast.success(res.is_active ? 'User activated' : 'User deactivated');
+    await loadAdminUsers();
+  } catch (e) {
+    Toast.error(e.data?.error || 'Failed to update user');
+  }
+}
+
 async function saveAdminUser() {
-  const name = document.getElementById('new-admin-name').value.trim();
-  const mobile = document.getElementById('new-admin-mobile').value.trim();
-  const email = document.getElementById('new-admin-email').value.trim();
-  const role = document.getElementById('new-admin-role').value;
+  const mobile   = document.getElementById('new-admin-mobile').value.trim();
+  const email    = document.getElementById('new-admin-email').value.trim();
+  const password = document.getElementById('new-admin-password').value;
+  const role     = document.getElementById('new-admin-role').value;
   const errs = [];
-  if (!name) errs.push('Name is required');
-  if (!mobile || !validateMobile(mobile)) errs.push('Valid mobile is required');
+  if (!mobile || !validateMobile(mobile)) errs.push('Valid 10-digit mobile is required');
+  if (!email) errs.push('Email is required');
+  if (!password || password.length < 6) errs.push('Password must be at least 6 characters');
   if (!role) errs.push('Role is required');
   const errEl = document.getElementById('add-admin-errors');
   if (errs.length) {
@@ -494,7 +512,7 @@ async function saveAdminUser() {
   errEl.innerHTML = '';
   Loading.show();
   try {
-    await api('POST', '/api/admin/users', { name, mobile, email: email || null, role });
+    await api('POST', '/api/admin/users', { mobile, email, password, role });
     Toast.success('Admin user created');
     closeModal('add-admin-modal');
     await loadAdminUsers();
